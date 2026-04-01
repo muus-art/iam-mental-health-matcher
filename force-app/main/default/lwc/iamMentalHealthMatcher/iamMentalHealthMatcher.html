@@ -1,0 +1,350 @@
+<template>
+    <!-- PAGE HEADER: breadcrumbs + patient context (always visible) -->
+    <div class="iam-page-header">
+        <div class="iam-page-header__inner">
+            <div class="iam-page-header__breadcrumb">
+                <span class="breadcrumb-item">Patient Access &amp; Referral Services</span>
+                <span class="breadcrumb-sep">›</span>
+                <span class="breadcrumb-item">Provider Search</span>
+                <span class="breadcrumb-sep">›</span>
+                <span class="breadcrumb-item breadcrumb-item--active">Intelligent Appointment Management</span>
+            </div>
+            <div class="patient-context">
+                <div class="patient-context__avatar">LG</div>
+                <div class="patient-context__info">
+                    <div class="patient-context__label">Scheduling for</div>
+                    <div class="patient-context__name">Lisa Green</div>
+                </div>
+                <div class="patient-context__tags">
+                    <span class="patient-tag">Anxiety / Depression</span>
+                    <span class="patient-tag patient-tag--urgent">Urgent</span>
+                    <span class="patient-tag">BlueCross PPO</span>
+                    <span class="patient-tag patient-tag--ref">Ref: Dr. Amara Patel</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- STEP 1: FILTER & RESULTS -->
+    <template if:true={isFilterStep}>
+        <div class="iam-body">
+            <!-- Filters sidebar -->
+            <div class="iam-sidebar">
+                <div class="sidebar-header">
+                    <span class="sidebar-header__title">Filters</span>
+                    <button class="sidebar-reset-link" onclick={handleResetFilters}>Clear All</button>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group__title">Minimum Match Score</div>
+                    <div class="filter-group__body">
+                        <div class="score-row">
+                            <input type="range" min="0" max="100" value={minScore} onchange={handleScoreChange} class="iam-range" />
+                            <span class="score-val">{minScore}%+</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group__title">Specialty</div>
+                    <div class="filter-group__body">
+                        <template for:each={specialtyOptions} for:item="opt">
+                            <label key={opt.value} class="iam-checkbox-row">
+                                <input type="checkbox" value={opt.value} checked={opt.checked} onchange={handleSpecialtyChange} />
+                                <span class="iam-checkbox-label">{opt.label}</span>
+                                <span class="iam-checkbox-count">{opt.count}</span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group__title">Availability Window</div>
+                    <div class="filter-group__body">
+                        <template for:each={availabilityOptions} for:item="av">
+                            <label key={av.value} class="iam-checkbox-row">
+                                <input type="radio" name="availability" value={av.value} checked={av.checked} onchange={handleAvailabilityChange} />
+                                <span class="iam-checkbox-label">{av.label}</span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group__title">Time Zone</div>
+                    <div class="filter-group__body">
+                        <template for:each={timezoneOptions} for:item="tz">
+                            <label key={tz.value} class="iam-checkbox-row">
+                                <input type="checkbox" value={tz.value} checked={tz.checked} onchange={handleTimezoneChange} />
+                                <span class="iam-checkbox-label">{tz.label}</span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group__title">Visit Type</div>
+                    <div class="filter-group__body">
+                        <template for:each={visitTypeOptions} for:item="vt">
+                            <label key={vt.value} class="iam-checkbox-row">
+                                <input type="checkbox" value={vt.value} checked={vt.checked} onchange={handleVisitTypeChange} />
+                                <span class="iam-checkbox-label">{vt.label}</span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <div class="filter-group__title">Insurance</div>
+                    <div class="filter-group__body">
+                        <div class="insurance-verified">&#10003; BlueCross PPO &#8211; In-Network</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results -->
+            <div class="iam-results">
+                <div class="results-toolbar">
+                    <div class="results-toolbar__left">
+                        <span class="results-toolbar__count">{filteredProviders.length} Providers Found</span>
+                        <span class="results-toolbar__context"> &middot; Matched to Lisa Green&#39;s referral</span>
+                    </div>
+                    <div class="results-toolbar__right">
+                        <span class="toolbar-sort-label">Sort by:</span>
+                        <select onchange={handleSortChange} class="toolbar-sort-select">
+                            <option value="score">Match Score</option>
+                            <option value="name">Provider Name</option>
+                        </select>
+                    </div>
+                </div>
+
+                <template if:true={noResults}>
+                    <div class="iam-empty-state">
+                        <div class="iam-empty-state__title">No providers match your current filters.</div>
+                        <div class="iam-empty-state__body">Try adjusting your filters to see more results.</div>
+                    </div>
+                </template>
+
+                <template for:each={filteredProviders} for:item="p">
+                    <div key={p.id} class={p.cardClass}>
+                        <!-- Top row: avatar + info + match score -->
+                        <div class="pcard__top">
+                            <div class="pcard__avatar" style={p.avatarStyle}>{p.initials}</div>
+                            <div class="pcard__info">
+                                <div class="pcard__name">{p.name}</div>
+                                <div class="pcard__specialty">{p.specialty}</div>
+                                <div class="pcard__credentials">{p.credentials}</div>
+                                <div class="pcard__badges-row">
+                                    <span class="pcard__tz-badge">{p.timezone}</span>
+                                    <span class="pcard__lang">{p.language}</span>
+                                    <span class="network-badge">&#10003; In-Network</span>
+                                    <span class="pcard__modality-badge">{p.modalityBadge}</span>
+                                </div>
+                            </div>
+                            <div class="pcard__match-block">
+                                <div class="match-score-pill" style={p.matchPillStyle}>
+                                    <span class="match-score-pill__pct">{p.score}%</span>
+                                    <span class="match-score-pill__label">Match</span>
+                                </div>
+                                <div class="match-factors-list">
+                                    <template for:each={p.matchFactors} for:item="mf">
+                                        <div key={mf.text} class="mf-row">
+                                            <span class={mf.dotClass}></span>
+                                            <span class="mf-text">{mf.text}</span>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Calendar -->
+                        <div class="pcard__calendar">
+                            <div class="cal-header">
+                                <span class="cal-header__label">Select an Appointment</span>
+                                <span class="cal-header__next">Next available: {p.nextAvailable}</span>
+                            </div>
+                            <div class="cal-grid">
+                                <template for:each={p.calendarDays} for:item="day">
+                                    <div key={day.date} class="cal-day">
+                                        <div class="cal-day__header">
+                                            <div class="cal-day__dow">{day.dow}</div>
+                                            <div class="cal-day__date">{day.date}</div>
+                                        </div>
+                                        <div class="cal-day__slots">
+                                            <template if:true={day.empty}>
+                                                <div class="cal-no-slots">&#8212;</div>
+                                            </template>
+                                            <template for:each={day.slots} for:item="slot">
+                                                <button
+                                                    key={slot.id}
+                                                    class={slot.btnClass}
+                                                    data-provider-id={p.id}
+                                                    data-slot-id={slot.id}
+                                                    onclick={handleSlotSelect}>
+                                                    {slot.time}
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </template>
+
+    <!-- STEP 2: BOOKING CONFIRMATION -->
+    <template if:true={isBookingStep}>
+        <div class="iam-body">
+            <div class="iam-booking-wrap">
+                <div class="iam-booking-card">
+                    <div class="booking-hdr">
+                        <button class="back-link" onclick={handleBackToResults}>&#8592; Back to Search Results</button>
+                        <div class="booking-hdr__title">Confirm Appointment Request</div>
+                    </div>
+                    <div class="booking-cols">
+                        <div class="booking-col">
+                            <div class="booking-section-title">Patient Information</div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Patient Name</span>
+                                <span class="booking-field-value">Lisa Green</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Date of Birth</span>
+                                <span class="booking-field-value">March 12, 1988</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">MRN</span>
+                                <span class="booking-field-value">00238471</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Insurance Plan</span>
+                                <span class="booking-field-value">BlueCross Blue Shield PPO</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Referral Reason</span>
+                                <span class="booking-field-value">Anxiety / Major Depressive Disorder</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Referring Provider</span>
+                                <span class="booking-field-value">Dr. Amara Patel, PCP</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Priority</span>
+                                <span class="booking-field-value booking-field-value--urgent">Urgent</span>
+                            </div>
+                        </div>
+                        <div class="booking-col">
+                            <div class="booking-section-title">Provider &amp; Appointment</div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Provider</span>
+                                <span class="booking-field-value">{selectedProvider.name}</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Specialty</span>
+                                <span class="booking-field-value">{selectedProvider.specialtyRaw}</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Match Score</span>
+                                <span class="booking-field-value booking-field-value--match">{selectedProvider.score}% IAM Match</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Date &amp; Time</span>
+                                <span class="booking-field-value">{selectedSlot.fullDateTime}</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Visit Type</span>
+                                <span class="booking-field-value">{selectedSlot.type}</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Duration</span>
+                                <span class="booking-field-value">60 min &middot; Initial Psychiatric Evaluation</span>
+                            </div>
+                            <div class="booking-field-row">
+                                <span class="booking-field-label">Location</span>
+                                <span class="booking-field-value">{selectedSlot.location}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="booking-notifs">
+                        <div class="booking-section-title">Automated Notifications</div>
+                        <div class="booking-notif-grid">
+                            <label class="iam-checkbox-row">
+                                <input type="checkbox" checked />
+                                <span class="iam-checkbox-label">Send appointment confirmation to patient (SMS + Email)</span>
+                            </label>
+                            <label class="iam-checkbox-row">
+                                <input type="checkbox" checked />
+                                <span class="iam-checkbox-label">Notify referring provider (Dr. Amara Patel)</span>
+                            </label>
+                            <label class="iam-checkbox-row">
+                                <input type="checkbox" checked />
+                                <span class="iam-checkbox-label">Create follow-up task for treatment coordinator (48-hour check-in)</span>
+                            </label>
+                            <label class="iam-checkbox-row">
+                                <input type="checkbox" checked />
+                                <span class="iam-checkbox-label">Send intake forms to patient portal prior to appointment</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="booking-actions">
+                        <button class="iam-btn iam-btn--neutral" onclick={handleBackToResults}>Cancel</button>
+                        <button class="iam-btn iam-btn--brand" onclick={handleConfirmBooking}>Request Appointment</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- STEP 3: CONFIRMED -->
+    <template if:true={isConfirmedStep}>
+        <div class="iam-body">
+            <div class="iam-booking-wrap">
+                <div class="iam-confirmed-card">
+                    <div class="confirmed-check-wrap">
+                        <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
+                            <circle cx="28" cy="28" r="27" stroke="#2e844a" stroke-width="2" fill="#f3fbf3"/>
+                            <polyline points="16,28 24,36 40,20" stroke="#2e844a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                        </svg>
+                    </div>
+                    <div class="confirmed-title">Appointment Request Submitted</div>
+                    <div class="confirmed-subtitle">Lisa Green is scheduled with {selectedProvider.name}</div>
+                    <div class="confirmed-summary">
+                        <div class="confirmed-row">
+                            <span class="confirmed-row__label">Date &amp; Time</span>
+                            <span class="confirmed-row__value">{selectedSlot.fullDateTime}</span>
+                        </div>
+                        <div class="confirmed-row">
+                            <span class="confirmed-row__label">Provider</span>
+                            <span class="confirmed-row__value">{selectedProvider.name}</span>
+                        </div>
+                        <div class="confirmed-row">
+                            <span class="confirmed-row__label">Specialty</span>
+                            <span class="confirmed-row__value">{selectedProvider.specialtyRaw}</span>
+                        </div>
+                        <div class="confirmed-row">
+                            <span class="confirmed-row__label">Visit Type</span>
+                            <span class="confirmed-row__value">{selectedSlot.type}</span>
+                        </div>
+                        <div class="confirmed-row">
+                            <span class="confirmed-row__label">Confirmation #</span>
+                            <span class="confirmed-row__value confirmed-row__value--mono">{confirmationNumber}</span>
+                        </div>
+                    </div>
+                    <div class="confirmed-notif-list">
+                        <div class="confirmed-notif-row">&#10004; Patient notified via SMS and email</div>
+                        <div class="confirmed-notif-row">&#10004; Referring provider Dr. Amara Patel notified</div>
+                        <div class="confirmed-notif-row">&#10004; Follow-up task created &middot; 48-hour check-in</div>
+                        <div class="confirmed-notif-row">&#10004; Intake forms sent to patient portal</div>
+                    </div>
+                    <div class="confirmed-actions">
+                        <button class="iam-btn iam-btn--neutral" onclick={handleNewSearch}>Schedule Another Patient</button>
+                        <button class="iam-btn iam-btn--brand" onclick={handleViewReferral}>View Referral Record</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+</template>
